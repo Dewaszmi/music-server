@@ -48,7 +48,8 @@ def download(url: str, dest: Path, on_log=None) -> list[Path]:
         "quiet": True,
         "noprogress": True,
         "ignoreerrors": True,
-        "outtmpl": str(dest / "%(title)s [%(id)s].%(ext)s"),
+        # Video ids only — long / unicode titles exceed filesystem name limits.
+        "outtmpl": str(dest / "%(id)s.%(ext)s"),
         # Adaptive audio 403s on a normal GET, and on a second range, but one
         # request covering the whole file succeeds. The android client's only
         # fully-downloadable format for some tracks is a cover-art stub.
@@ -70,10 +71,11 @@ def download(url: str, dest: Path, on_log=None) -> list[Path]:
     for entry in info.get("entries") or [info]:
         if not entry:
             continue
+        vid = entry.get("id")
         match = next(
-            (p for p in dest.iterdir() if p.suffix.lower() in AUDIO and f"[{entry['id']}]" in p.name),
+            (p for p in dest.iterdir() if p.suffix.lower() in AUDIO and p.stem == vid),
             None,
-        )
+        ) if vid else None
         if not match:
             continue
         if not _playable(match):
@@ -86,7 +88,10 @@ def download(url: str, dest: Path, on_log=None) -> list[Path]:
 
 
 def _video_id(path: Path) -> str | None:
-    match = re.search(r"\[([^\[\]]+)\]", path.stem)
+    stem = path.stem
+    if re.fullmatch(r"[\w-]{11}", stem):
+        return stem
+    match = re.search(r"\[([^\[\]]+)\]", stem)
     return match.group(1) if match else None
 
 
